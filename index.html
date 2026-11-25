@@ -233,6 +233,7 @@
   .todo .why{font-size:12px;font-weight:700;color:var(--green);margin:8px 0 4px;text-transform:uppercase;letter-spacing:.04em}
   .draft{background:#0F1828;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13.5px;color:var(--ink2);white-space:pre-wrap;max-height:7.4em;overflow:hidden;position:relative}
   .draft.full{max-height:none}
+  .msgbox{height:auto;min-height:120px;padding:10px 12px;line-height:1.45;resize:vertical;font-size:15px}
   .draft::after{content:"";position:absolute;left:0;right:0;bottom:0;height:22px;background:linear-gradient(transparent,#0F1828)}
   .draft.full::after{display:none}
   h2.todo-h{color:var(--green)} h2.todo-h .count{background:var(--mint);color:var(--green-d)}
@@ -898,13 +899,14 @@ function renderDetail(id) {
     '<div class="k" style="margin-top:2px">Last contact ' + (c.last ? esc(fmt(c.last, true)) : '—') + (c.duration ? ' · ' + esc(c.duration) : '') + '</div></div>' +
     '<button class="btn primary sm" onclick="openLog(\'' + esc(c.id) + '\')">' + IC.check + 'Log</button></div>';
   var draft = String(c.draft || '').trim();
-  if (draft) {
-    var waD = waLink(c, draft);
-    h += '<h2 style="margin-top:14px">Next message <span class="count">ready</span></h2><div class="draft full">' + esc(draft) + '</div>' +
-      '<div class="acts"><a class="btn wa" ' + (waD ? 'href="' + waD + '" target="_blank" rel="noopener"' : 'aria-disabled="true"') + '>' + IC.wa + 'Send on WhatsApp</a>' +
-      '<button class="btn" onclick="copyText(byId(\'' + esc(c.id) + '\').draft).then(function(){toast(\'Message copied\')})">' + IC.copy + 'Copy</button>' +
-      '<button class="btn" onclick="openEdit(\'' + esc(c.id) + '\')">' + IC.edit + 'Edit</button></div>';
-  }
+  h += '<h2 style="margin-top:14px">Message' + (draft ? ' <span class="count">ready</span>' : '') + '</h2>' +
+    '<textarea class="in msgbox" id="msgBox" rows="6" placeholder="Type a WhatsApp message to ' + esc(c.name) + '">' + esc(draft) + '</textarea>' +
+    '<div class="acts">' +
+      '<button class="btn wa" onclick="sendMsg(\'' + esc(c.id) + '\')"' + (c.phone ? '' : ' aria-disabled="true"') + '>' + IC.wa + 'Send on WhatsApp</button>' +
+      '<button class="btn" onclick="saveMsg(\'' + esc(c.id) + '\')">' + IC.edit + 'Save</button>' +
+      '<button class="btn" onclick="copyText($(\'msgBox\').value).then(function(){toast(\'Message copied\')})">' + IC.copy + 'Copy</button>' +
+    '</div>' +
+    '<p class="hint" style="margin:6px 2px 0">' + (c.phone ? 'Send opens WhatsApp with the message filled in. Press send there, then tap Sent or Replied.' : 'No phone number yet. Add one with Edit to send from here.') + '</p>';
   var b = bucketOf(c), src = srcOf(c), cid = esc(c.id);
   h += '<div class="cls">' +
     '<div class="k">Where they came from</div><div class="seg">' +
@@ -1011,6 +1013,25 @@ function reportCardHtml(c) {
       '<a class="btn wa" ' + (wa ? 'href="' + wa + '" target="_blank" rel="noopener"' : 'aria-disabled="true"') + '>' + IC.wa + 'WhatsApp</a>' +
       '<button class="btn primary" onclick="reportSent(\'' + esc(c.id) + '\', this)">' + IC.check + 'Report sent</button>' +
     '</div></div>';
+}
+/* Type-and-send box on the lead page: keeps the text as the lead's Next Message, then opens WhatsApp with it filled in. */
+function saveMsg(id, quiet) {
+  var c = byId(id); if (!c) return Promise.resolve();
+  var t = ($('msgBox') || {}).value || '';
+  if (t.trim() === String(c.draft || '').trim()) { if (!quiet) toast('Saved'); return Promise.resolve(); }
+  c.draft = t.trim();
+  return api('saveClient', { row: c.row, id: c.id, fields: { draft: c.draft } })
+    .then(function (r) { if (r && r.client) replaceClient(r.client); if (!quiet) toast('Saved as next message'); updateBadge(); })
+    .catch(function (e) { toast('Not saved: ' + (e.message || e), true); });
+}
+function sendMsg(id) {
+  var c = byId(id); if (!c) return;
+  var t = (($('msgBox') || {}).value || '').trim();
+  if (!c.phone) { toast('No phone number for ' + c.name, true); return; }
+  if (!t) { toast('Type a message first'); return; }
+  var link = waLink(c, t); if (!link) { toast('Phone number looks wrong', true); return; }
+  window.open(link, '_blank', 'noopener');
+  saveMsg(id, true);
 }
 /* One-tap Done from a card: logs "Followed up" on the current cadence. */
 function quickDone(id, btn) {
