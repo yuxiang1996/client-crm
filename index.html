@@ -426,6 +426,7 @@ function nextFrom(last, dur) {
     case 'Bi-Weekly': d.setDate(d.getDate() + 14); break;
     case 'Monthly': addMonths(d, 1); break;
     case '2 Months': addMonths(d, 2); break;
+    case 'Quarterly': addMonths(d, 3); break;
     default: return '';
   }
   return ymd(d);
@@ -436,7 +437,7 @@ function addMonths(d, m) { var day = d.getDate(); d.setDate(1); d.setMonth(d.get
 /* ==========================================================================
    Where a lead came from, and how ready they are
    ========================================================================== */
-var DURATIONS = ['Daily', '2 Days', 'Weekly', 'Bi-Weekly', 'Monthly', '2 Months', 'Festive Greetings'];
+var DURATIONS = ['Daily', '2 Days', 'Weekly', 'Bi-Weekly', 'Monthly', '2 Months', 'Quarterly', 'Festive Greetings'];
 var BUCKETS = [  // timeline value, short label, colour, default cadence when sorted here
   { key: 'Within 3 months', short: '< 3m',  col: '#C23B22', cad: 'Weekly',    note: 'Acting soon · follow up weekly' },
   { key: '3 to 6 months',   short: '3–6m',  col: '#D9822B', cad: 'Bi-Weekly', note: 'Follow up every 2 weeks' },
@@ -755,7 +756,7 @@ function classify(id, key) {
   var f = {};
   if (key === 'ghost') {
     f.status = 'Ghost';
-    f.duration = (c.duration === 'Monthly' || c.duration === '2 Months') ? c.duration : 'Monthly';
+    f.duration = (c.duration === 'Monthly' || c.duration === '2 Months' || c.duration === 'Quarterly') ? c.duration : 'Monthly';
   } else {
     f.status = 'Active'; f.timeline = key; f.duration = bucketInfo(key).cad;
   }

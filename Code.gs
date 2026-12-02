@@ -77,7 +77,7 @@ var DEFAULT_OPTIONS = {
   status:   ['Active', 'Ghost'],
   topic:    ['Pure Buying', 'Pure Selling', 'Upgrade', 'Rightsize', 'Investment', 'Referral Program', 'Kaypoh'],
   stage:    ['Follow Up'],
-  duration: ['Daily', '2 Days', 'Weekly', 'Bi-Weekly', 'Monthly', '2 Months'],
+  duration: ['Daily', '2 Days', 'Weekly', 'Bi-Weekly', 'Monthly', '2 Months', 'Quarterly'],
   type:     ['HDB', 'Condo', 'EC', 'Landed', 'Rental'],
   rooms:    ['2-Room', '3-Room', '4-Room', '5-Room', 'Executive', '3Gen'],
   source:   SOURCES,
@@ -472,8 +472,9 @@ function guessSource_(remarks) {
  *  1. Adds "Source" and "Timeline" headers in the first empty columns after
  *     the last header, with dropdowns that still allow other values.
  *  2. Fills Source for every named row that has none (PPC / Master List).
- *  3. Teaches the Next Follow Up formula a "2 Months" cadence. Only cells that
- *     already hold the Next Follow Up formula are rewritten; values are left.
+ *  3. Teaches the Next Follow Up formula the "2 Months" and "Quarterly"
+ *     cadences. Only cells that already hold the Next Follow Up formula are
+ *     rewritten; values are left. Quarterly is added to the Duration dropdown.
  */
 function setupColumns() {
   return withLock_(function () {
@@ -510,6 +511,23 @@ function setupColumns() {
 
     var map = headerMap_(sh);
     var n = Math.max(sh.getLastRow() - 1, 0);
+
+    // Duration dropdown: add Quarterly if the sheet's list lacks it (other values still allowed).
+    if (map.duration != null) {
+      try {
+        var durR = sh.getRange(2, map.duration + 1, Math.max(sh.getMaxRows() - 1, 1), 1);
+        var dv = durR.getCell(1, 1).getDataValidation();
+        if (dv && dv.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
+          var list = (dv.getCriteriaValues()[0] || []).slice();
+          if (list.indexOf('Quarterly') < 0) {
+            list.push('Quarterly');
+            durR.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(list, true).setAllowInvalid(true).build());
+            out.added.push('Quarterly in the Duration dropdown');
+          }
+        }
+      } catch (e) { out.added.push('Duration dropdown not changed: ' + e.message); }
+    }
+
     if (n && map.source != null) {
       var names = sh.getRange(2, map.name + 1, n, 1).getValues();
       var rems = sh.getRange(2, map.remarks + 1, n, 1).getValues();
@@ -529,12 +547,12 @@ function setupColumns() {
       var L = 'R[0]C[' + d + ']', C = 'R[0]C[' + l + ']';
       var f = '=IF(' + L + '="Daily",' + C + '+1,IF(' + L + '="Weekly",' + C + '+7,IF(' + L + '="2 Days",' + C + '+2,' +
               'IF(' + L + '="Bi-Weekly",' + C + '+14,IF(' + L + '="Monthly",EDATE(' + C + ',1),' +
-              'IF(' + L + '="2 Months",EDATE(' + C + ',2),""))))))';
+              'IF(' + L + '="2 Months",EDATE(' + C + ',2),IF(' + L + '="Quarterly",EDATE(' + C + ',3),"")))))))';
       var rng = sh.getRange(2, map.next + 1, n, 1);
       var cur = rng.getFormulas();
       for (var r = 0; r < n; r++) {
         var fa = cur[r][0];
-        if (fa && /"Monthly"/.test(fa) && !/"2 Months"/.test(fa)) {
+        if (fa && /"Monthly"/.test(fa) && !/"Quarterly"/.test(fa)) {
           sh.getRange(r + 2, map.next + 1).setFormulaR1C1(f);
           out.formulasUpdated++;
         }
