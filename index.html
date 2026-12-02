@@ -320,9 +320,9 @@
 <div class="gate" id="gate" hidden>
   <form class="gate-card" onsubmit="submitGate(event)">
     <div class="brand" style="justify-content:center;margin-bottom:14px"><span class="dot"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg></span>Client CRM</div>
-    <h3>Enter your access key</h3>
-    <p>Open your setup link once on this device, or paste the key here. It stays on this device only.</p>
-    <input class="in" id="gateKey" type="password" autocomplete="current-password" placeholder="Access key" aria-label="Access key">
+    <h3>Enter your PIN</h3>
+    <p>Your 6 digit PIN stays on this device only.</p>
+    <input class="in" id="gateKey" type="password" inputmode="numeric" autocomplete="current-password" placeholder="6 digit PIN" aria-label="PIN">
     <p class="gate-msg" id="gateMsg"></p>
     <button class="btn primary" style="width:100%;height:48px" type="submit">Unlock</button>
   </form>
@@ -377,7 +377,8 @@ function api(fn, arg) {
     return r.json();
   }).then(function (j) {
     if (j.ok) return j.data;
-    if (j.error === 'unauthorized') { try { localStorage.removeItem(KEY_STORE); } catch (e) {} showGate('That key did not work. Paste it again.'); throw new Error('Locked'); }
+    if (j.error === 'unauthorized') { try { localStorage.removeItem(KEY_STORE); } catch (e) {} showGate('Wrong PIN. Try again.'); throw new Error('Locked'); }
+    if (j.error === 'locked') { showGate('Too many wrong PINs. The CRM is locked for up to an hour.'); throw new Error('Locked'); }
     throw new Error(j.error || 'Unknown error');
   }, function (e) {
     if (e.message === 'Locked') throw e;

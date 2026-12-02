@@ -25,7 +25,8 @@
  *  HOW THE PAGE TALKS TO IT
  *  ------------------------
  *  The page lives on GitHub Pages and POSTs JSON here: { action, key, arg }.
- *  Every call must carry the key stored in Script Properties as CRM_KEY —
+ *  Every call must carry the key stored in Script Properties as CRM_KEY (a
+ *  6 digit PIN since 2 Dec 2026; 10 wrong PINs lock the API for an hour) —
  *  the deployment is "Anyone" so GitHub Pages can reach it, which makes the
  *  key the only lock. It never appears in the repo or in a URL query string.
  *
@@ -111,10 +112,19 @@ function doPost(e) {
 
   var expected = PropertiesService.getScriptProperties().getProperty('CRM_KEY');
   if (!expected) return json_({ ok: false, error: 'CRM_KEY is not set in Script Properties.' });
+
+  // Lockout: a 6 digit PIN has only a million combinations, so after
+  // LOCK_TRIES wrong PINs every call is refused (right PIN included) for
+  // LOCK_SECONDS. Only 6 digit guesses count, so a device still holding an
+  // old long key cannot lock Kenn out by retrying every 15 minutes.
+  var cache = CacheService.getScriptCache();
+  if (cache.get('crm_locked')) return json_({ ok: false, error: 'locked' });
   if (!body || typeof body.key !== 'string' || !safeEqual_(body.key, expected)) {
+    if (body && typeof body.key === 'string' && /^\d{6}$/.test(body.key)) countWrongPin_(cache);
     Utilities.sleep(800);                             // slows any guessing
     return json_({ ok: false, error: 'unauthorized' });
   }
+  cache.remove('crm_bad');
 
   var fn = ACTIONS[body.action];
   if (!fn) return json_({ ok: false, error: 'Unknown action.' });
@@ -123,6 +133,17 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   }
+}
+
+var LOCK_TRIES = 10, LOCK_SECONDS = 3600;
+function countWrongPin_(cache) {
+  var lock = LockService.getScriptLock(), held = false;
+  try { lock.waitLock(5000); held = true; } catch (e) {}   // count anyway if busy
+  try {
+    var n = Number(cache.get('crm_bad') || 0) + 1;
+    if (n >= LOCK_TRIES) { cache.put('crm_locked', '1', LOCK_SECONDS); cache.remove('crm_bad'); }
+    else cache.put('crm_bad', String(n), LOCK_SECONDS);
+  } finally { if (held) lock.releaseLock(); }
 }
 
 function json_(o) {
